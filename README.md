@@ -1,0 +1,106 @@
+# Inventario Tienda
+
+App Android hecha con Flutter para **vender en una tienda de ropa sin tener que memorizarlo todo**. Registras
+cada prenda con foto, precio, colores, tallas y stock. Cuando un cliente pregunta por algo, el buscador lo
+encuentra en un segundo.
+
+El diseño es **Liquid Glass** oscuro, pensado para una tablet que pasa encendida todo el día en el mostrador.
+La app funciona **sin internet**: todo se guarda en la tablet con SQLite.
+
+| Inicio | Ficha con stock |
+|---|---|
+| ![Inicio](docs/capturas/13_inicio_v1_1.png) | ![Ficha](docs/capturas/04_ficha.png) |
+
+| Registrar prenda | Ajustes |
+|---|---|
+| ![Nueva prenda](docs/capturas/08_nueva_stock.png) | ![Ajustes](docs/capturas/15_ajustes.png) |
+
+## Qué hace
+
+- **Buscador con varias palabras.** "falda roja 8" encuentra la falda roja talla 8. No importan las tildes,
+  las mayúsculas, el género ni el plural: "roja" encuentra "Rojo".
+- **Filtro por público:** Niña, Niño, Señora, Señor y Unisex.
+- **Botones grandes de categoría,** que se pueden editar desde la app.
+- **Registro rápido:**
+  - foto con la cámara o desde la galería;
+  - colores con su muestra;
+  - tallas sugeridas según el público;
+  - cuadrícula de cantidades por talla y color;
+  - precio distinto por talla cuando hace falta.
+- **Ficha de la prenda:**
+  - precio en grande;
+  - stock total;
+  - tabla de talla por color, con − para registrar una venta y + para sumar stock.
+- **Usar como plantilla:** copia una prenda para registrar otra parecida en segundos.
+- **Ajustes:**
+  - sonidos de botones, con control de volumen;
+  - tamaño de letra;
+  - animaciones;
+  - respaldo.
+- **Respaldo:** guarda la base de datos y las fotos en un .zip.
+- La pantalla no se apaga mientras la app está abierta.
+
+## Instalar
+
+Descarga el APK desde [Releases](../../releases). Necesita Android 7 o superior y fue probado en Android 16.
+
+## Compilar
+
+```bash
+flutter pub get
+flutter build apk --release
+```
+
+Para capturas o demostraciones, `--dart-define=DEMO=true` carga 12 prendas de ejemplo.
+
+## Estructura
+
+```
+lib/
+├── main.dart              arranque
+├── db.dart                SQLite: categorías, prendas, variantes, ajustes y buscador
+├── catalogo.dart          íconos, colores, tallas, público
+├── ajustes.dart           preferencias
+├── sonido.dart            sonidos de botones
+├── respaldo.dart          exportar .zip
+├── demo.dart              datos de ejemplo (solo con DEMO=true)
+├── estilo/vidrio.dart     sistema visual Liquid Glass
+└── pantallas/             intro, inicio, ficha, editar, ajustes
+```
+
+**Base de datos:**
+
+- Cada categoría tiene muchas prendas (`categorias` 1—N `prendas`).
+- Cada prenda tiene muchas variantes (`prendas` 1—N `variantes`). Una variante es una combinación de color y
+  talla, con su cantidad y un precio opcional.
+- Si borras una prenda, se borran también sus variantes (`ON DELETE CASCADE`).
+- Si borras una categoría, sus prendas se quedan sin categoría (`SET NULL`).
+
+## Pruebas
+
+```bash
+flutter analyze
+flutter test --coverage
+```
+
+Hay 62 pruebas automáticas:
+
+- de caja blanca;
+- de caja negra;
+- de accesibilidad;
+- de desempeño.
+
+Cubren el 74 % del código, y más del 95 % de la lógica de negocio. El informe completo está en
+[docs/PRUEBAS.md](docs/PRUEBAS.md). Sigue el formato ISO/IEC/IEEE 29119-3 e incluye una evaluación según
+ISO/IEC 25010.
+
+## Créditos
+
+- Íconos: [Phosphor Icons](https://phosphoricons.com) (MIT). La falda, la corbata y la chompa están dibujadas
+  con `CustomPainter`.
+- Sonidos: [Button Sounds](https://github.com/joshwcomeau/button-sounds) de Josh Comeau (MIT), recortados a
+  muestras cortas. La licencia está en `assets/sonidos/LICENSE-button-sounds.txt`.
+
+## Licencia
+
+[MIT](LICENSE)
