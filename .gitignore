@@ -49,3 +49,6 @@ NOTAS_PRIVADAS.md
 
 # Cobertura de pruebas
 coverage/
+
+# APKs para pasar a la tablet
+entregas/
