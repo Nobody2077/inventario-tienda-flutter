@@ -688,7 +688,7 @@ class _EditarState extends State<Editar> {
         ],
       ),
     );
-    c.dispose();
+    liberarAlCerrar(c);
     if (r == null) return null;
     if (r.isEmpty && !vacioPermitido) return null;
     return r;

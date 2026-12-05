@@ -42,15 +42,74 @@ class _FichaState extends State<Ficha> {
   }
 
   Future<void> _cambiar(Variante v, int delta) async {
-    final nuevo = v.cantidad + delta;
-    if (nuevo < 0) return;
-    Sonido.tocar(delta < 0 ? Son.vender : Son.sumar);
-    setState(() => v.cantidad = nuevo);
-    await BaseDatos.i.cambiarCantidad(v.id!, nuevo);
-    if (delta < 0 && mounted) {
+    if (delta < 0) return _vender(v);
+    Sonido.tocar(Son.sumar);
+    setState(() => v.cantidad += delta);
+    await BaseDatos.i.cambiarCantidad(v.id!, v.cantidad);
+  }
+
+  bool _vendiendo = false; // bloquea el doble toque mientras se guarda
+
+  /// "−" = vender: pregunta el precio cobrado (ya viene escrito; se cambia
+  /// solo si hubo rebaja) y registra la venta con persistencia.
+  Future<void> _vender(Variante v) async {
+    if (_vendiendo || v.cantidad <= 0) return;
+    final base = v.precio ?? p.precio;
+    final c = TextEditingController(
+        text: base == base.roundToDouble()
+            ? base.toInt().toString()
+            : base.toString());
+    final precio = await showDialog<double>(
+      context: context,
+      builder: (ctx) {
+        void ok() {
+          final n = double.tryParse(c.text.replaceAll(',', '.'));
+          if (n != null && n > 0) Navigator.pop(ctx, n);
+        }
+
+        return AlertDialog(
+          title: Text('Vender ${p.nombre}'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('${v.color} · talla ${v.talla}',
+                style: const TextStyle(fontSize: 18)),
+            const SizedBox(height: 16),
+            TextField(
+              controller: c,
+              autofocus: true,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+              decoration: const InputDecoration(
+                  labelText: 'Precio cobrado', prefixText: 'Bs '),
+              onSubmitted: (_) => ok(),
+            ),
+          ]),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancelar')),
+            FilledButton(onPressed: ok, child: const Text('Vender')),
+          ],
+        );
+      },
+    );
+    liberarAlCerrar(c);
+    if (precio == null || !mounted) return;
+
+    setState(() => _vendiendo = true);
+    // El código se crea UNA vez por venta confirmada.
+    final codigo = nuevoCodigoVenta(v.id!);
+    final ok = await BaseDatos.i.registrarVenta(
+        codigo: codigo, prenda: p, variante: v, precio: precio);
+    if (!mounted) return;
+    setState(() => _vendiendo = false);
+    if (ok) {
+      Sonido.tocar(Son.vender);
       aviso(context,
-          'Vendida: ${p.nombre} · ${v.color} · talla ${v.talla}. Quedan $nuevo.');
+          'Vendida: ${p.nombre} · ${v.color} · talla ${v.talla} · '
+          '${formatoPrecio(precio)}. Quedan ${v.cantidad - 1}.');
     }
+    await _recargar(); // muestra el stock real de la base
   }
 
   Future<void> _escribirCantidad(Variante v) async {
@@ -76,7 +135,7 @@ class _FichaState extends State<Ficha> {
         ],
       ),
     );
-    c.dispose();
+    liberarAlCerrar(c);
     if (r != null && r >= 0) {
       setState(() => v.cantidad = r);
       await BaseDatos.i.cambiarCantidad(v.id!, r);

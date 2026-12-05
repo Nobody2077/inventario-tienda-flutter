@@ -1,22 +1,22 @@
-# Informe de pruebas y calidad: Inventario Tienda v1.1.0
+# Informe de pruebas y calidad: Inventario Tienda v1.2.0
 
 Formato basado en **ISO/IEC/IEEE 29119-3** (documentación de pruebas) y evaluación de calidad según
 **ISO/IEC 25010:2023** (modelo de calidad del producto de software).
 
 | Dato | Valor |
 |---|---|
-| Producto | Inventario Tienda 1.1.0 (Flutter 3.41.5, Dart 3.11.3) |
+| Producto | Inventario Tienda 1.2.0 (Flutter 3.41.5, Dart 3.11.3) |
 | Plataforma objetivo | Android 13 a 16, tablet 2560×1600 (Redmi Pad 2) |
 | Fecha | 2026-12-04 |
 | Entorno de pruebas automáticas | Windows 11, `flutter test` en la PC (sin dispositivos) |
 | Entorno de pruebas manuales | Emulador Android (Pixel_5 con `wm size 1600x2560`, `wm density 320`) |
-| Resultado | **62 pruebas automáticas, 62 aprobadas** · análisis estático sin observaciones · cobertura 74,3 % |
+| Resultado | **69 pruebas automáticas, 69 aprobadas** · análisis estático sin observaciones · cobertura 74,4 % |
 
 ---
 
 ## 1. Plan de pruebas (resumen)
 
-**Alcance:** registro de prendas, buscador, filtros, ficha con stock, ajustes, base de datos, migración,
+**Alcance:** registro de prendas, ventas y dashboard (v1.2), buscador, filtros, ficha con stock, ajustes, base de datos, migración,
 accesibilidad y desempeño del buscador.
 
 **Fuera de alcance:** integración con la cámara real de la tablet (se probó la del emulador), exportación del
@@ -43,7 +43,7 @@ flutter test --coverage
 
 ---
 
-## 2. Casos de prueba de caja blanca (36)
+## 2. Casos de prueba de caja blanca (41)
 
 Diseñados mirando el código: cada rama de cada función tiene al menos un caso.
 
@@ -83,10 +83,15 @@ Diseñados mirando el código: cada rama de cada función tiene al menos un caso
 | CB-32 | Crear y editar categoría | Integración | ✅ |
 | CB-33 | Ajustes: guardar, sobrescribir y leer | Integración | ✅ |
 | CB-34 | Persistencia al cerrar y reabrir la base | Fiabilidad | ✅ |
-| CB-35 | Migración v1 → v2 crea `ajustes` sin perder prendas | Fiabilidad | ✅ |
+| CB-35 | Migración v1 → v3 crea `ajustes` y `ventas` sin perder prendas | Fiabilidad | ✅ |
 | CB-36 | Carpeta de fotos creada; `archivoFoto(null)` = null | Límite | ✅ |
+| CB-37 | Vender baja 1 del stock y la venta persiste al cerrar y reabrir la base | Fiabilidad | ✅ |
+| CB-38 | El mismo código de venta enviado 3 veces a la vez = 1 venta; el stock baja 1 vez (doble toque, reintento tras cuelgue) | Idempotencia | ✅ |
+| CB-39 | Sin stock no se vende y no queda nada a medias (transacción) | Atomicidad + límite | ✅ |
+| CB-40 | Deshacer devuelve el stock; borrar la prenda conserva la venta (`SET NULL`) | Restricción | ✅ |
+| CB-41 | Resumen: total, más vendidas y suma por día; lista vacía = 0 | Cálculo + límite | ✅ |
 
-## 3. Casos de prueba de caja negra (20)
+## 3. Casos de prueba de caja negra (22)
 
 Diseñados desde lo que ve la usuaria, sin mirar el código. Pantalla simulada de 1280×800 dp (tablet
 horizontal).
@@ -109,10 +114,12 @@ horizontal).
 | CN-14 | Elegir público "Niña" | Tallas 2…16, no XL | Partición | ✅ |
 | CN-15 | 2 colores × 2 tallas, precio "75,5", sin nombre | 4 celdas; se guarda "Faldas · Rojo", 75.5, stock 2 | Caso de uso + límite (coma decimal) | ✅ |
 | CN-16 | Abrir ficha | Precio "Bs 85" y stock total | Caso de uso | ✅ |
-| CN-17 | Tocar "−" | Aviso "Vendida…" y la base baja a 1 | Caso de uso | ✅ |
+| CN-17 | Tocar "−", cambiar 85 por 80 y Vender | Aviso "Vendida…", el stock baja a 1 y el dashboard muestra Bs 80 | Caso de uso | ✅ |
 | CN-18 | Variante con stock 0 | Botón "−" deshabilitado | Límite (0) | ✅ |
 | CN-19 | Apagar "Sonidos de botones" | Se guarda en la base | Caso de uso | ✅ |
 | CN-20 | Tamaño de letra "Muy grande" | Escala 1.3 | Caso de uso | ✅ |
+| CN-21 | Tocar "−" y Cancelar | No se registra ninguna venta | Partición inválida | ✅ |
+| CN-22 | Abrir y cerrar el diálogo de cantidad | La pantalla sigue funcionando (regresión de D-04) | Regresión | ✅ |
 
 ## 4. Pruebas no funcionales (6)
 
@@ -152,6 +159,7 @@ a mano (§7).
 |---|---|---|---|---|
 | D-01 | Alta | Buscar "roja" no encontraba prendas guardadas como "Rojo" (género/plural) | Prueba manual en emulador | Corregido: `raiz()` |
 | D-02 | Crítica | Al extraer la búsqueda a una función, la expresión `\s+` quedó `s+`: se partían las palabras en cada "s" | CB-21, CB-22, CB-25 | Corregido antes de publicar |
+| D-04 | Alta | Al cerrar un diálogo con texto (cantidad, precio por talla, categoría) aparecía la pantalla roja `_dependents.isEmpty`: el controlador se liberaba durante la animación de salida. Existía desde v1.0 | Prueba manual en emulador (v1.2) | Corregido con `liberarAlCerrar()`; CN-22 reproduce el error sin la corrección |
 | D-03 | Media | La foto de la ficha se podía tocar pero no tenía etiqueta para lectores de pantalla | NF-02 | Corregido: `Semantics` |
 
 D-02 demuestra el valor de las pruebas automáticas: el error no estaba en ninguna versión instalada y habría
@@ -168,6 +176,10 @@ llegado a la tablet sin ellas.
 | Pantalla de ajustes | `capturas/15_ajustes.png` | ✅ |
 | El sonido se reproduce | logcat: `AudioTrack stop… 15435 frames` = 0,35 s × 44.100 Hz, la duración exacta de `toque.ogg` | ✅ |
 | Vista vertical | `capturas/11_vertical.png` | ✅ |
+| Migración real v2 → v3 en el dispositivo (13 prendas conservadas) | Inicio tras instalar encima | ✅ |
+| Vender con rebaja (90 → 80) desde la ficha | `capturas/16_vender_precio.png` | ✅ |
+| Dashboard de ventas del día | `capturas/17_ventas_hoy.png` | ✅ |
+| Matar la app (`am kill` + `force-stop`) y reabrir: la venta sigue ahí | Dashboard tras reabrir | ✅ |
 
 ## 8. Evaluación ISO/IEC 25010
 
@@ -184,6 +196,7 @@ llegado a la tablet sin ellas.
 
 ## 9. Riesgos residuales
 
+0. **Corte de energía en el instante exacto de una venta:** la transacción garantiza todo o nada. Si se pierde, la venta no aparece y el stock no baja, y basta con registrarla de nuevo.
 1. **No se puede restaurar un respaldo desde la app** (solo exportar). Mitigación: el .zip contiene `tienda.db` y las fotos.
 2. **APK firmado con la llave de depuración:** sirve para uso personal, no para Play Store.
 3. **La cámara real de la tablet no se probó**; solo la del emulador.

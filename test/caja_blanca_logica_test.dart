@@ -170,4 +170,21 @@ void main() {
       expect(filtrarPrendas(prendas, texto: '   CHOMPA    ').length, 1);
     });
   });
+
+  test('CB-41 resumen de ventas: total, más vendidas y suma por día', () {
+    Venta v(String n, double p, DateTime f) => Venta(
+        codigo: '$n$f', nombre: n, color: 'Rojo', talla: 'M', precio: p, fecha: f);
+    final r = resumirVentas([
+      v('Falda', 80, DateTime(2026, 12, 5, 10)),
+      v('Falda', 70, DateTime(2026, 12, 5, 18)), // rebaja
+      v('Chompa', 85, DateTime(2026, 12, 6, 9)),
+    ]);
+    expect(r.total, 235);
+    expect(r.cantidad, 3);
+    expect(r.masVendidas.first, isA<MapEntry<String, int>>()
+        .having((e) => e.key, 'nombre', 'Falda')
+        .having((e) => e.value, 'unidades', 2));
+    expect(r.porDia[DateTime(2026, 12, 5)], 150); // misma fecha, distinta hora
+    expect(resumirVentas([]).total, 0); // límite: sin ventas
+  });
 }

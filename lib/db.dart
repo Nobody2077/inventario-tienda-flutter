@@ -184,6 +184,71 @@ List<Prenda> filtrarPrendas(List<Prenda> prendas,
   }).toList();
 }
 
+// ---------- Ventas ----------
+
+/// Una venta es HISTORIA: guarda una copia del nombre, color, talla y del
+/// precio cobrado, para que no cambie si luego se edita o borra la prenda.
+class Venta {
+  final int? id;
+  final String codigo; // único: evita registrar dos veces la misma venta
+  final int? prendaId;
+  final String nombre, color, talla;
+  final double precio;
+  final DateTime fecha;
+  const Venta({
+    this.id,
+    required this.codigo,
+    this.prendaId,
+    required this.nombre,
+    required this.color,
+    required this.talla,
+    required this.precio,
+    required this.fecha,
+  });
+
+  factory Venta.desdeFila(Map<String, Object?> f) => Venta(
+        id: f['id'] as int,
+        codigo: f['codigo'] as String,
+        prendaId: f['prenda_id'] as int?,
+        nombre: f['nombre'] as String,
+        color: f['color'] as String,
+        talla: f['talla'] as String,
+        precio: (f['precio'] as num).toDouble(),
+        fecha: DateTime.fromMillisecondsSinceEpoch(f['fecha'] as int),
+      );
+}
+
+/// Código de una venta: se crea UNA vez cuando se confirma la venta. Si el
+/// mismo intento llega dos veces (doble toque, reintento tras un cuelgue),
+/// trae el mismo código y la base lo rechaza.
+String nuevoCodigoVenta(int varianteId) =>
+    'v${DateTime.now().microsecondsSinceEpoch}-$varianteId';
+
+class ResumenVentas {
+  final double total;
+  final int cantidad;
+  final List<MapEntry<String, int>> masVendidas; // nombre -> unidades
+  final Map<DateTime, double> porDia; // día (00:00) -> Bs
+  const ResumenVentas(this.total, this.cantidad, this.masVendidas, this.porDia);
+}
+
+/// Función pura (sin base de datos) para poder probarla directamente.
+ResumenVentas resumirVentas(List<Venta> ventas, {int top = 5}) {
+  var total = 0.0;
+  final unidades = <String, int>{};
+  final porDia = <DateTime, double>{};
+  for (final v in ventas) {
+    total += v.precio;
+    unidades[v.nombre] = (unidades[v.nombre] ?? 0) + 1;
+    final dia = DateTime(v.fecha.year, v.fecha.month, v.fecha.day);
+    porDia[dia] = (porDia[dia] ?? 0) + v.precio;
+  }
+  final orden = unidades.entries.toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  return ResumenVentas(
+      total, ventas.length, orden.take(top).toList(), porDia);
+}
+
 class BaseDatos {
   BaseDatos._();
   static final BaseDatos i = BaseDatos._();
@@ -228,12 +293,13 @@ class BaseDatos {
     _db = await (_fabrica ?? databaseFactory).openDatabase(
       rutaDb,
       options: OpenDatabaseOptions(
-      version: 2,
+      version: 3,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
-      // v2: tabla de ajustes. onUpgrade la crea en las tablets que ya tenían
-      // la v1 instalada, SIN tocar las prendas registradas.
+      // v2: tabla de ajustes. v3: tabla de ventas. onUpgrade las crea en las
+      // tablets que ya tenían una versión anterior, SIN tocar las prendas.
       onUpgrade: (db, antes, ahora) async {
         if (antes < 2) await _crearAjustes(db);
+        if (antes < 3) await _crearVentas(db);
       },
       onCreate: (db, v) async {
         await _crearAjustes(db);
@@ -274,6 +340,7 @@ class BaseDatos {
             'orden': k,
           });
         }
+        await _crearVentas(db); // después de prendas (la referencia)
       },
       ),
     );
@@ -281,6 +348,85 @@ class BaseDatos {
 
   static Future<void> _crearAjustes(DatabaseExecutor db) => db.execute(
       'CREATE TABLE IF NOT EXISTS ajustes(clave TEXT PRIMARY KEY, valor TEXT)');
+
+  // prenda_id con SET NULL: si se borra la prenda, la venta (el dinero que
+  // entró) se conserva. codigo UNIQUE: la base misma impide duplicados.
+  static Future<void> _crearVentas(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ventas(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        codigo TEXT NOT NULL UNIQUE,
+        prenda_id INTEGER REFERENCES prendas(id) ON DELETE SET NULL,
+        nombre TEXT NOT NULL,
+        color TEXT NOT NULL,
+        talla TEXT NOT NULL,
+        precio REAL NOT NULL,
+        fecha INTEGER NOT NULL
+      )''');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_ventas_fecha ON ventas(fecha)');
+  }
+
+  // ---------- Ventas ----------
+
+  /// Registra una venta: baja 1 del stock Y guarda la venta en UNA
+  /// transacción. Si el teléfono se cuelga a la mitad, SQLite deshace todo
+  /// al reabrir: nunca queda stock bajado sin venta ni venta sin stock.
+  /// Devuelve false si el código ya existía (venta repetida) o no hay stock.
+  Future<bool> registrarVenta({
+    required String codigo,
+    required Prenda prenda,
+    required Variante variante,
+    required double precio,
+    DateTime? fecha,
+  }) =>
+      _db.transaction((tx) async {
+        final ya = await tx.query('ventas',
+            columns: ['id'], where: 'codigo = ?', whereArgs: [codigo]);
+        if (ya.isNotEmpty) return false;
+        // "AND cantidad > 0": la condición va dentro del UPDATE, así el
+        // stock nunca baja de 0 aunque la pantalla tuviera un dato viejo.
+        final cambiadas = await tx.rawUpdate(
+            'UPDATE variantes SET cantidad = cantidad - 1 '
+            'WHERE id = ? AND cantidad > 0',
+            [variante.id]);
+        if (cambiadas != 1) return false;
+        await tx.insert('ventas', {
+          'codigo': codigo,
+          'prenda_id': prenda.id,
+          'nombre': prenda.nombre,
+          'color': variante.color,
+          'talla': variante.talla,
+          'precio': precio,
+          'fecha': (fecha ?? DateTime.now()).millisecondsSinceEpoch,
+        });
+        await tx.update(
+            'prendas', {'actualizado': DateTime.now().millisecondsSinceEpoch},
+            where: 'id = ?', whereArgs: [prenda.id]);
+        return true;
+      });
+
+  /// Ventas desde una fecha (incluida), la más reciente primero.
+  Future<List<Venta>> ventas({required DateTime desde}) async {
+    final filas = await _db.query('ventas',
+        where: 'fecha >= ?',
+        whereArgs: [desde.millisecondsSinceEpoch],
+        orderBy: 'fecha DESC');
+    return filas.map(Venta.desdeFila).toList();
+  }
+
+  /// Deshace una venta equivocada: la borra y devuelve la unidad al stock
+  /// (si la prenda y esa talla/color todavía existen). También atómico.
+  Future<void> anularVenta(Venta v) => _db.transaction((tx) async {
+        final borradas =
+            await tx.delete('ventas', where: 'id = ?', whereArgs: [v.id]);
+        if (borradas != 1 || v.prendaId == null) return;
+        await tx.rawUpdate(
+            'UPDATE variantes SET cantidad = cantidad + 1 WHERE id = ('
+            'SELECT id FROM variantes WHERE prenda_id = ? AND color = ? '
+            'AND talla = ? LIMIT 1)',
+            [v.prendaId, v.color, v.talla]);
+      });
 
   // ---------- Ajustes (clave -> valor) ----------
 

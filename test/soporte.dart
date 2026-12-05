@@ -91,3 +91,14 @@ Future<void> conBase(WidgetTester t, Future<void> Function() accion) async {
 
 // Ignora el tamaño de la vista por defecto (evita advertencias de lint).
 final dummy = PlatformDispatcher.instance;
+
+/// Para flujos con varios pasos que mezclan pantalla y base (diálogo ->
+/// guardar -> aviso -> recargar): alterna tiempo real (E/S de SQLite) y
+/// tiempo simulado (animaciones) varias veces hasta que todo termina.
+Future<void> esperarTodo(WidgetTester t, {int vueltas = 6}) async {
+  for (var k = 0; k < vueltas; k++) {
+    await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)));
+    await t.pump(const Duration(milliseconds: 200));
+  }
+}

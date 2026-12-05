@@ -11,6 +11,7 @@ import 'ajustes_pantalla.dart';
 import 'editar.dart';
 import 'ficha.dart';
 import 'intro.dart' show Aparecer;
+import 'ventas_pantalla.dart';
 
 class Inicio extends StatefulWidget {
   const Inicio({super.key});
@@ -187,6 +188,21 @@ class _InicioState extends State<Inicio> {
                 ],
               ),
             ),
+          ),
+          const SizedBox(width: 12),
+          BotonVidrio(
+            desenfoque: true,
+            radio: 28,
+            minimo: 64,
+            etiqueta: 'Ventas',
+            padding: const EdgeInsets.all(16),
+            alTocar: () async {
+              _foco.unfocus();
+              await Navigator.of(context)
+                  .push(_ruta(const VentasPantalla()));
+              _cargar(); // deshacer una venta devuelve stock
+            },
+            child: const Icon(PhosphorIconsRegular.chartBar, size: 30),
           ),
           const SizedBox(width: 12),
           BotonVidrio(
@@ -492,7 +508,7 @@ class _InicioState extends State<Inicio> {
       ),
     );
     final texto = nombre.text.trim();
-    nombre.dispose();
+    liberarAlCerrar(nombre);
 
     if (accion == 'guardar' && texto.isNotEmpty) {
       if (c == null) {

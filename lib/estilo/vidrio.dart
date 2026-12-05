@@ -372,3 +372,9 @@ void aviso(BuildContext context, String texto) {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(texto)));
 }
+
+/// Libera el controlador de texto de un diálogo cuando ya terminó su
+/// animación de salida. Si se libera apenas se cierra, el diálogo que se va
+/// desvaneciendo todavía lo usa y Flutter falla ('_dependents.isEmpty').
+void liberarAlCerrar(ChangeNotifier c) =>
+    Future<void>.delayed(const Duration(milliseconds: 600), c.dispose);

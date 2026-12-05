@@ -128,13 +128,14 @@ void main() {
     expect(p.single.nombre, 'Persistente');
   });
 
-  test('CB-35 migración v1 -> v2 crea "ajustes" sin perder prendas',
+  test('CB-35 migración v1 -> v3 crea "ajustes" y "ventas" sin perder prendas',
       () async {
     await db.cerrar();
     // Simulamos una tablet con la versión 1 instalada (sin tabla ajustes).
     final ruta = '${tmp.path}${Platform.pathSeparator}tienda.db';
     final v1 = await databaseFactoryFfi.openDatabase(ruta);
     await v1.execute('DROP TABLE ajustes');
+    await v1.execute('DROP TABLE ventas');
     await v1.insert('prendas', {'nombre': 'De la v1', 'precio': 50});
     await v1.setVersion(1);
     await v1.close();
@@ -143,10 +144,72 @@ void main() {
     expect(await db.leerAjustes(), isEmpty); // la tabla existe de nuevo
     final p = await db.prendas(await db.categorias());
     expect(p.single.nombre, 'De la v1');
+    expect(await db.ventas(desde: DateTime(2000)), isEmpty); // existe
   });
 
   test('CB-36 carpeta de fotos creada y archivoFoto(null) = null', () async {
     expect(db.carpetaFotos.existsSync(), isTrue);
     expect(db.archivoFoto(null), isNull);
+  });
+
+  // ---------- Ventas ----------
+  Future<(Prenda, Variante)> rojoS() async {
+    final pr = (await db.prendas(await db.categorias())).single;
+    return (pr, pr.variantes.firstWhere((v) => v.talla == 'S'));
+  }
+
+  test('CB-37 vender baja 1 del stock y la venta persiste al reabrir',
+      () async {
+    await nueva();
+    final (pr, v) = await rojoS();
+    expect(await db.registrarVenta(
+        codigo: 'a', prenda: pr, variante: v, precio: 90), isTrue);
+    await db.cerrar();
+    await db.abrir(); // como si la app se cerrara
+    final (_, v2) = await rojoS();
+    expect(v2.cantidad, 1); // tenía 2
+    final ventas = await db.ventas(desde: DateTime(2000));
+    expect(ventas.single.precio, 90); // el precio cobrado, no el de lista
+    expect(ventas.single.nombre, 'Falda');
+  });
+
+  test('CB-38 el mismo código dos veces = una sola venta (cuelgue/doble toque)',
+      () async {
+    await nueva();
+    final (pr, v) = await rojoS();
+    final r = await Future.wait([
+      for (var k = 0; k < 3; k++)
+        db.registrarVenta(codigo: 'x', prenda: pr, variante: v, precio: 100),
+    ]);
+    expect(r.where((ok) => ok).length, 1);
+    expect((await db.ventas(desde: DateTime(2000))).length, 1);
+    final (_, v2) = await rojoS();
+    expect(v2.cantidad, 1); // bajó UNA vez
+  });
+
+  test('CB-39 sin stock no se vende y no queda nada a medias', () async {
+    await nueva();
+    final (pr, v) = await rojoS();
+    await db.cambiarCantidad(v.id!, 0);
+    expect(await db.registrarVenta(
+        codigo: 'b', prenda: pr, variante: v, precio: 100), isFalse);
+    expect(await db.ventas(desde: DateTime(2000)), isEmpty);
+  });
+
+  test('CB-40 deshacer devuelve el stock; borrar la prenda conserva la venta',
+      () async {
+    await nueva();
+    var (pr, v) = await rojoS();
+    await db.registrarVenta(codigo: '1', prenda: pr, variante: v, precio: 100);
+    await db.registrarVenta(codigo: '2', prenda: pr, variante: v, precio: 100);
+    final vs = await db.ventas(desde: DateTime(2000));
+    await db.anularVenta(vs.first);
+    (pr, v) = await rojoS();
+    expect(v.cantidad, 1);
+    await db.borrarPrenda(pr); // prenda_id -> NULL, el dinero queda
+    final quedan = await db.ventas(desde: DateTime(2000));
+    expect(quedan.single.prendaId, isNull);
+    await db.anularVenta(quedan.single); // sin prenda: solo se borra
+    expect(await db.ventas(desde: DateTime(2000)), isEmpty);
   });
 }

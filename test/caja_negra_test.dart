@@ -13,6 +13,7 @@ import 'package:inventario_tienda/pantallas/ajustes_pantalla.dart';
 import 'package:inventario_tienda/pantallas/editar.dart';
 import 'package:inventario_tienda/pantallas/ficha.dart';
 import 'package:inventario_tienda/pantallas/inicio.dart';
+import 'package:inventario_tienda/pantallas/ventas_pantalla.dart';
 
 import 'soporte.dart';
 
@@ -231,15 +232,20 @@ void main() {
       expect(find.text('en stock'), findsOneWidget);
     });
 
-    testWidgets('CN-17 "−" vende una unidad, avisa y se guarda', (t) async {
+    testWidgets(
+        'CN-17 "−" pide el precio, vende con rebaja, baja el stock y el '
+        'dashboard muestra la venta', (t) async {
       final p = await chompa(t);
       late List<Categoria> cats;
       await t.runAsync(() async => cats = await BaseDatos.i.categorias());
       tamanoTablet(t);
       await montar(t, Ficha(prenda: p, cats: cats));
-      await conBase(t, () async {
-        await t.tap(find.byTooltip('Restar uno a Rojo 4'));
-      });
+      await t.tap(find.byTooltip('Restar uno a Rojo 4'));
+      await t.pumpAndSettle();
+      expect(find.text('85'), findsOneWidget); // precio ya escrito
+      await t.enterText(find.widgetWithText(TextField, 'Precio cobrado'), '80');
+      await t.tap(find.text('Vender'));
+      await esperarTodo(t);
       expect(find.textContaining('Vendida: Chompa navideña'), findsOneWidget);
       int? enBase;
       await t.runAsync(() async {
@@ -251,6 +257,27 @@ void main() {
             .cantidad;
       });
       expect(enBase, 1);
+
+      await montar(t, const VentasPantalla());
+      expect(find.text('Bs 80'), findsWidgets); // total y detalle
+      expect(find.text('1'), findsWidgets); // prendas vendidas
+    });
+
+    testWidgets('CN-21 cancelar la venta no cambia nada', (t) async {
+      final p = await chompa(t);
+      late List<Categoria> cats;
+      await t.runAsync(() async => cats = await BaseDatos.i.categorias());
+      tamanoTablet(t);
+      await montar(t, Ficha(prenda: p, cats: cats));
+      await t.tap(find.byTooltip('Restar uno a Rojo 4'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Cancelar'));
+      await t.pumpAndSettle();
+      await t.pump(const Duration(seconds: 1)); // libera el controlador
+      List<Venta> vs = [];
+      await t.runAsync(
+          () async => vs = await BaseDatos.i.ventas(desde: DateTime(2000)));
+      expect(vs, isEmpty);
     });
 
     testWidgets('CN-18 con stock 0 el botón "−" está deshabilitado',
@@ -269,6 +296,29 @@ void main() {
           matching: find.byType(IconButton)));
       expect(boton.onPressed, isNull);
     });
+  });
+
+  testWidgets(
+      'CN-22 regresión: cerrar el diálogo de cantidad no rompe la pantalla',
+      (t) async {
+    late Prenda p;
+    late List<Categoria> cats;
+    await t.runAsync(() async {
+      cats = await BaseDatos.i.categorias();
+      p = (await BaseDatos.i.prendas(cats))
+          .firstWhere((x) => x.nombre == 'Chompa navideña');
+    });
+    tamanoTablet(t);
+    await montar(t, Ficha(prenda: p, cats: cats));
+    final sem = t.ensureSemantics();
+    await t.tap(find.bySemanticsLabel(RegExp('^Rojo talla 4: 2')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cancelar'));
+    await t.pumpAndSettle(); // antes: '_dependents.isEmpty' aquí
+    await t.pump(const Duration(seconds: 1));
+    expect(t.takeException(), isNull);
+    expect(find.text('Bs 85'), findsOneWidget);
+    sem.dispose();
   });
 
   group('Ajustes', () {

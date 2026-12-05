@@ -11,9 +11,9 @@ La app funciona **sin internet**: todo se guarda en la tablet con SQLite.
 |---|---|
 | ![Inicio](docs/capturas/13_inicio_v1_1.png) | ![Ficha](docs/capturas/04_ficha.png) |
 
-| Registrar prenda | Ajustes |
+| Registrar prenda | Ventas del día |
 |---|---|
-| ![Nueva prenda](docs/capturas/08_nueva_stock.png) | ![Ajustes](docs/capturas/15_ajustes.png) |
+| ![Nueva prenda](docs/capturas/08_nueva_stock.png) | ![Ventas](docs/capturas/17_ventas_hoy.png) |
 
 ## Qué hace
 
@@ -31,6 +31,8 @@ La app funciona **sin internet**: todo se guarda en la tablet con SQLite.
   - precio en grande;
   - stock total;
   - tabla de talla por color, con − para registrar una venta y + para sumar stock.
+- **Ventas:** al tocar − la app pregunta el precio cobrado (ya viene escrito; se cambia si hubo rebaja) y guarda la venta. El dashboard muestra el total de hoy, de 7 o de 30 días, barras por día, lo más vendido y el detalle con hora. Una venta equivocada se puede deshacer y la prenda vuelve al stock.
+  Cada venta se guarda en una transacción con un código único: si la tablet se cuelga, no queda stock bajado sin venta, y la misma venta nunca se registra dos veces.
 - **Usar como plantilla:** copia una prenda para registrar otra parecida en segundos.
 - **Ajustes:**
   - sonidos de botones, con control de volumen;
@@ -58,14 +60,14 @@ Para capturas o demostraciones, `--dart-define=DEMO=true` carga 12 prendas de ej
 ```
 lib/
 ├── main.dart              arranque
-├── db.dart                SQLite: categorías, prendas, variantes, ajustes y buscador
+├── db.dart                SQLite: categorías, prendas, variantes, ventas, ajustes y buscador
 ├── catalogo.dart          íconos, colores, tallas, público
 ├── ajustes.dart           preferencias
 ├── sonido.dart            sonidos de botones
 ├── respaldo.dart          exportar .zip
 ├── demo.dart              datos de ejemplo (solo con DEMO=true)
 ├── estilo/vidrio.dart     sistema visual Liquid Glass
-└── pantallas/             intro, inicio, ficha, editar, ajustes
+└── pantallas/             intro, inicio, ficha, editar, ventas, ajustes
 ```
 
 **Base de datos:**
@@ -75,6 +77,7 @@ lib/
   talla, con su cantidad y un precio opcional.
 - Si borras una prenda, se borran también sus variantes (`ON DELETE CASCADE`).
 - Si borras una categoría, sus prendas se quedan sin categoría (`SET NULL`).
+- Cada venta guarda una copia del nombre, el color, la talla y el precio cobrado (`ventas.codigo` es `UNIQUE`). Si borras la prenda, la venta se conserva (`SET NULL`).
 
 ## Pruebas
 
@@ -83,7 +86,7 @@ flutter analyze
 flutter test --coverage
 ```
 
-Hay 62 pruebas automáticas:
+Hay 69 pruebas automáticas:
 
 - de caja blanca;
 - de caja negra;

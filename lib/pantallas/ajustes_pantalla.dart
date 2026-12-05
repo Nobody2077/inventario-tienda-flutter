@@ -9,7 +9,7 @@ import '../estilo/vidrio.dart';
 import '../respaldo.dart';
 import '../sonido.dart';
 
-const versionApp = '1.1.0';
+const versionApp = '1.2.0';
 
 class AjustesPantalla extends StatelessWidget {
   const AjustesPantalla({super.key});
