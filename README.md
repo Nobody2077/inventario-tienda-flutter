@@ -4,12 +4,30 @@ App Android hecha con Flutter para **vender en una tienda de ropa sin tener que 
 cada prenda con foto, precio, colores, tallas y stock. Cuando un cliente pregunta por algo, el buscador lo
 encuentra en un segundo.
 
+## El problema
+
+En una tienda de ropa hay cientos de prendas, cada una con su precio, sus colores y sus tallas. Un vendedor
+nuevo tarda semanas en memorizarlo todo, y mientras tanto atiende lento y pregunta a cada rato. Esta app es
+un **catálogo de bolsillo para el mostrador**: el vendedor escribe "falda roja" y en un segundo ve la foto, el
+precio y cuántas quedan de cada talla. Así puede atender desde el primer día.
+
+**Está en uso en una tienda de ropa real**, en una tablet Redmi Pad 2. Las capturas de abajo son de esa tablet,
+con el inventario de verdad.
+
 El diseño es **Liquid Glass** oscuro, pensado para una tablet que pasa encendida todo el día en el mostrador.
 La app funciona **sin internet**: todo se guarda en la tablet con SQLite.
 
-| Inicio | Ficha con stock |
+![Categoría Faldas con fotos, precios y stock](docs/capturas/tablet/02_faldas.jpg)
+
+| Inicio con categorías | Ficha con stock por talla y color |
 |---|---|
-| ![Inicio](docs/capturas/13_inicio_v1_1.png) | ![Ficha](docs/capturas/04_ficha.png) |
+| ![Inicio](docs/capturas/tablet/01_inicio.jpg) | ![Ficha](docs/capturas/tablet/03_ficha.jpg) |
+
+| Buscar "falda roja" | Buscar solo por color |
+|---|---|
+| ![Buscador con dos palabras](docs/capturas/tablet/04_buscador.jpg) | ![Buscador por color](docs/capturas/tablet/05_buscar_color.jpg) |
+
+Con datos de ejemplo (modo `DEMO=true` en el emulador):
 
 | Registrar prenda | Ventas del día |
 |---|---|
